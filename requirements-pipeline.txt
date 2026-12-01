@@ -1,0 +1,6 @@
+# ---- Offline data pipeline (run locally or on Colab, NOT needed by the app) ----
+-r requirements.txt
+pysbd
+pdfplumber
+requests
+numpy

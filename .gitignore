@@ -1,5 +1,15 @@
-# secrets — never commit real keys
+# secrets - never commit real keys
 .env
+.env.*
+!.env.example
+.streamlit/secrets.toml
+*.key
+
+# data & models (too big for git - lives in Qdrant / Google Drive)
+data/
+MedQuAD/
+*.pdf
+*.npy
 
 # python
 __pycache__/
@@ -7,9 +17,12 @@ __pycache__/
 .venv/
 venv/
 
-# streamlit
-.streamlit/secrets.toml
-
 # os/editor junk
 .DS_Store
+Thumbs.db
 .ipynb_checkpoints/
+.vscode/
+.idea/
+
+# local tooling
+.claude/

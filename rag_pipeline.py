@@ -36,11 +36,30 @@ EMBEDDING_MODEL_NAME = "intfloat/multilingual-e5-base"
 
 # ترتيب حسب الأولوية: كل عنصر (provider, model_name).
 # Qwen (عبر Groq) الأساسي دلوقتي، وGemini احتياطي لو Groq مش متاح أو فشل.
-LLM_PROVIDER_CHAIN = [
-    ("groq", "qwen/qwen3.6-27b"),
+# [FIX] "qwen/qwen3.6-27b" was retired on Groq (404 model_not_found on every
+# call), so every request silently fell through to Gemini. Verified working
+# 2026-12-01: qwen3.8-27b ~2.6s, gpt-oss-120b ~0.6s, gemini-3.6-flash ~2s
+# (with thinking disabled - see _call_provider).
+# Override without a code change, e.g. in Streamlit Secrets:
+#   LLM_CHAIN = "groq:qwen/qwen3.8-27b,gemini:gemini-3.6-flash"
+_DEFAULT_LLM_CHAIN = [
+    ("groq", "qwen/qwen3.8-27b"),
+    ("groq", "openai/gpt-oss-120b"),
     ("gemini", "gemini-3.6-flash"),
     ("gemini", "gemini-3.5-flash"),
 ]
+
+
+def _parse_chain(spec: str):
+    chain = []
+    for item in spec.split(","):
+        provider, _, model = item.strip().partition(":")
+        if provider in ("groq", "gemini") and model:
+            chain.append((provider, model))
+    return chain
+
+
+LLM_PROVIDER_CHAIN = _parse_chain(os.environ.get("LLM_CHAIN", "")) or _DEFAULT_LLM_CHAIN
 PER_CALL_TIMEOUT_SECONDS = 12  # [FIX] 8s was too tight for a cold-start Gemini client (TLS+auth handshake on first call)
 MAX_TOTAL_LLM_SECONDS = 25     # [FIX] must comfortably fit 2+ retries at the new per-call timeout above
 MAX_CONTEXT_TOKENS = 3500
@@ -230,6 +249,8 @@ Search Keywords (in English):"""
             context_parts.append(f"[Source: {source_name}]\n{chunk_text}")
             sources.append({
                 "source": source_name,
+                "topic": result.get("topic") or source_name,
+                "snippet": re.sub(r"^\[Topic:[^\]]*\]\s*", "", chunk_text)[:280],
                 "score": round(float(result.get("score", 0.0)), 3),
                 "rerank_score": round(float(result.get("rerank_score", 0.0)), 3),
             })
@@ -267,13 +288,17 @@ Search Keywords (in English):"""
             # to stick closely to retrieved facts rather than write
             # creatively, and for a classification task like emergency
             # detection where we want a stable, repeatable verdict.
+            # gpt-oss models only accept low/medium/high reasoning effort.
+            if model_name.startswith("openai/gpt-oss"):
+                reasoning = {"reasoning_effort": "low"}
+            else:
+                reasoning = {"reasoning_format": "hidden", "reasoning_effort": "none"}
             call_fn = lambda: self.groq_client.chat.completions.create(
                 model=model_name,
                 messages=[{"role": "user", "content": prompt}],
-                reasoning_format="hidden",
-                reasoning_effort="none",
                 max_tokens=GROQ_MAX_OUTPUT_TOKENS,
                 temperature=0.3,
+                **reasoning,
             ).choices[0].message.content
         else:  # "gemini"
             from google.genai import types
@@ -283,12 +308,22 @@ Search Keywords (in English):"""
                 config=types.GenerateContentConfig(
                     max_output_tokens=self.llm_max_tokens,
                     temperature=0.3,  # [FIX #3] same reasoning as the Groq call above
+                    # [SPEED] Gemini 3.x "thinks" by default: 27-51s per call,
+                    # far past PER_CALL_TIMEOUT_SECONDS. Off -> ~2s, and this
+                    # task (grounded answer / classification) doesn't need it.
+                    thinking_config=types.ThinkingConfig(thinking_budget=0),
                 ),
             ).text
 
-        with concurrent.futures.ThreadPoolExecutor(max_workers=1) as executor:
-            future = executor.submit(call_fn)
-            return future.result(timeout=PER_CALL_TIMEOUT_SECONDS)
+        # [FIX] The old `with ThreadPoolExecutor(...)` block silently defeated
+        # the timeout: leaving a `with` block calls shutdown(wait=True), which
+        # blocks until the slow call finishes anyway. shutdown(wait=False)
+        # lets us move on to the next provider immediately.
+        executor = concurrent.futures.ThreadPoolExecutor(max_workers=1)
+        try:
+            return executor.submit(call_fn).result(timeout=PER_CALL_TIMEOUT_SECONDS)
+        finally:
+            executor.shutdown(wait=False, cancel_futures=True)
 
     def call_llm(self, prompt: str) -> str:
         """
@@ -342,35 +377,75 @@ Search Keywords (in English):"""
           4. Confidence guardrail on the reranked top score
           5. Prompt + Gemini call
         """
-        # 1. Emergency
-        emergency_category = check_emergency(query)
-        subject = "self"
-        if not emergency_category:
-            emergency_category, subject = check_emergency_llm(query, self.call_llm)
-        if emergency_category:
+        t_start = time.perf_counter()
+        result = self._answer(query)
+        result.setdefault("timings", {})["total"] = round(time.perf_counter() - t_start, 2)
+        return result
+
+    def _answer(self, query: str) -> dict:
+        timings = {}
+
+        def emergency_result(category, subject):
             return {
-                "answer": get_emergency_response(emergency_category, subject, query),
+                "answer": get_emergency_response(category, subject, query),
                 "sources": [],
                 "emergency": True,
-                "guardrail": None,
+                "guardrail": "emergency",
+                "category": category,
+                "timings": timings,
             }
 
-        # 2. Vagueness (rule-based first; LLM fallback left available for
-        # you to wire in for genuinely ambiguous middle-length queries -
-        # see guardrails/vagueness.llm_vagueness_check)
+        # 1a. Emergency keywords - instant, deterministic floor.
+        emergency_category = check_emergency(query)
+        if emergency_category:
+            return emergency_result(emergency_category, "self")
+
+        # 1b. [SPEED] The LLM emergency classifier used to run *before*
+        # everything else, adding a full LLM round-trip to every request.
+        # It now runs in a background thread WHILE we do vagueness +
+        # rewrite + retrieval + rerank, and we still wait for its verdict
+        # before answering - so safety is unchanged, latency drops by one
+        # LLM call.
+        bg = concurrent.futures.ThreadPoolExecutor(max_workers=1)
+        emergency_future = bg.submit(check_emergency_llm, query, self.call_llm)
+        bg.shutdown(wait=False)
+
+        def llm_emergency_verdict():
+            try:
+                return emergency_future.result(timeout=MAX_TOTAL_LLM_SECONDS + 5)
+            except Exception:
+                return None, "self"  # fail open, same as before
+
+        # 2. Vagueness (rule-based)
         vague_check = is_vague(query)
         if not vague_check["allowed"]:
+            category, subject = llm_emergency_verdict()
+            if category:
+                return emergency_result(category, subject)
             return {
                 "answer": vague_check["message"],
                 "sources": [],
                 "emergency": False,
                 "guardrail": vague_check["reason"],
+                "timings": timings,
             }
 
         # 3. Retrieval + rerank
+        t = time.perf_counter()
         search_query = self.rewrite_query(query) if _needs_rewrite(query) else query
+        timings["rewrite"] = round(time.perf_counter() - t, 2)
+
+        t = time.perf_counter()
         candidates = self.retrieve(search_query, top_k=RETRIEVAL_TOP_K)
+        timings["retrieve"] = round(time.perf_counter() - t, 2)
+
+        t = time.perf_counter()
         reranked = self.reranker.rerank(search_query, candidates, top_k=FINAL_TOP_K)
+        timings["rerank"] = round(time.perf_counter() - t, 2)
+
+        category, subject = llm_emergency_verdict()
+        if category:
+            return emergency_result(category, subject)
 
         # 4. Confidence guardrail
         confidence_check = check_confidence(reranked, query=query)
@@ -389,22 +464,25 @@ Search Keywords (in English):"""
                 "sources": [],
                 "emergency": False,
                 "guardrail": confidence_check["reason"],
+                "timings": timings,
             }
 
         context_text, sources = self.build_context(search_query, reranked)
         if not context_text.strip():
-            return {"answer": FALLBACK_MESSAGE, "sources": [], "emergency": False, "guardrail": "no_context"}
+            return {"answer": FALLBACK_MESSAGE, "sources": [], "emergency": False, "guardrail": "no_context", "timings": timings}
 
         # 5. Generation
         prompt = self.build_prompt(query, context_text)
+        t = time.perf_counter()
         answer_text = self.call_llm(prompt)
+        timings["generate"] = round(time.perf_counter() - t, 2)
 
         # [FIX] Treat an empty string the same as None - a reasoning model
         # that burns its whole token budget on hidden thinking can return ""
         # instead of raising, which would otherwise slip past this guard and
         # show the user a blank answer instead of the fallback message.
         if not answer_text:
-            is_ar = bool(__import__("re").search(r"[\u0600-\u06FF]", query))
+            is_ar = bool(re.search(r"[\u0600-\u06FF]", query))
             message = (
                 "الخدمة مشغولة جدًا دلوقتي، جرب تاني بعد شوية. لو الأعراض مقلقة، متأخرش في استشارة طبيب."
                 if is_ar else
@@ -415,9 +493,10 @@ Search Keywords (in English):"""
                 "sources": [],
                 "emergency": False,
                 "guardrail": "llm_unavailable",
+                "timings": timings,
             }
 
-        return {"answer": answer_text, "sources": sources, "emergency": False, "guardrail": None}
+        return {"answer": answer_text, "sources": sources, "emergency": False, "guardrail": None, "timings": timings}
 
 
 def run_interactive_session(pipeline: RAGPipeline) -> None:

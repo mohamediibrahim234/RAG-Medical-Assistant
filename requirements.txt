@@ -1,6 +1,10 @@
-streamlit
-google-genai
-qdrant-client
-sentence-transformers
-python-dotenv
-groq
+# ---- Streamlit app (this is what Streamlit Community Cloud installs) ----
+# CPU-only torch: ~200MB instead of ~2.5GB of CUDA wheels -> faster deploy, less RAM
+--extra-index-url https://download.pytorch.org/whl/cpu
+torch
+streamlit>=1.40
+sentence-transformers>=3.0
+qdrant-client>=1.10
+google-genai>=1.0
+groq>=0.30
+python-dotenv>=1.0
