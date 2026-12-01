@@ -17,7 +17,7 @@ import os
 
 from _paths import RAW_DIR  # noqa: E402
 WIKI_API = "https://en.wikipedia.org/w/api.php"
-USER_AGENT = "MedicalAssistantRAG/1.0 (educational project; https://github.com/ekramyyyyy/RAG-Medical-Assistant)"
+USER_AGENT = "MedicalAssistantRAG/1.0 (educational project; https://github.com/mohamediibrahim234/RAG-Medical-Assistant)"
 
 # verified exact category names on Wikipedia
 CATEGORIES = [

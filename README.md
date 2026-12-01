@@ -5,7 +5,7 @@
 **A bilingual (Arabic / English) medical question-answering assistant built on Retrieval-Augmented Generation, with safety guardrails that never depend on an AI.**
 
 [![Live App](https://img.shields.io/badge/🚀_Live_App-Streamlit-FF4B4B?logo=streamlit&logoColor=white)](https://rag-medical-assistant.streamlit.app)
-[![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/ekramyyyyy/RAG-Medical-Assistant/blob/main/notebooks/Medical_RAG_Colab.ipynb)
+[![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/mohamediibrahim234/RAG-Medical-Assistant/blob/main/notebooks/Medical_RAG_Colab.ipynb)
 ![Python](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)
 ![Qdrant](https://img.shields.io/badge/Vector_DB-Qdrant-DC244C)
 ![LLM](https://img.shields.io/badge/LLM-Qwen_(Groq)_→_Gemini-8A2BE2)
@@ -75,7 +75,7 @@ notebooks/
 
 ### Option B — Locally
 ```bash
-git clone https://github.com/ekramyyyyy/RAG-Medical-Assistant.git
+git clone https://github.com/mohamediibrahim234/RAG-Medical-Assistant.git
 cd RAG-Medical-Assistant
 cp .env.example .env          # then fill in your keys
 pip install -r requirements.txt
@@ -83,7 +83,7 @@ streamlit run app.py
 ```
 
 ### Option C — On a Colab GPU (fastest ⚡)
-Click [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/ekramyyyyy/RAG-Medical-Assistant/blob/main/notebooks/Medical_RAG_Colab.ipynb), pick **T4 GPU**, and add your keys in **🔑 Secrets**. Then:
+Click [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/mohamediibrahim234/RAG-Medical-Assistant/blob/main/notebooks/Medical_RAG_Colab.ipynb), pick **T4 GPU**, and add your keys in **🔑 Secrets**. Then:
 - **Rebuild the knowledge base**: embeddings run 20–40× faster than on a CPU.
 - **Run the app itself on the GPU** with a public `trycloudflare.com` link (last cell).
 

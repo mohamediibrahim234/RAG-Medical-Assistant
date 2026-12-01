@@ -18,8 +18,8 @@ import streamlit.components.v1 as components
 
 ROOT = Path(__file__).parent
 EMERGENCY_NUMBER = "123"
-COLAB_URL = "https://colab.research.google.com/github/ekramyyyyy/RAG-Medical-Assistant/blob/main/notebooks/Medical_RAG_Colab.ipynb"
-REPO_URL = "https://github.com/ekramyyyyy/RAG-Medical-Assistant"
+COLAB_URL = "https://colab.research.google.com/github/mohamediibrahim234/RAG-Medical-Assistant/blob/main/notebooks/Medical_RAG_Colab.ipynb"
+REPO_URL = "https://github.com/mohamediibrahim234/RAG-Medical-Assistant"
 
 st.set_page_config(
     page_title="Medical RAG Assistant · مساعد طبي",
