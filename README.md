@@ -4,13 +4,13 @@
 
 **A bilingual (Arabic / English) medical question-answering assistant built on Retrieval-Augmented Generation, with safety guardrails that never depend on an AI.**
 
-[![Live App](https://img.shields.io/badge/🚀_Live_App-Streamlit-FF4B4B?logo=streamlit&logoColor=white)](https://rag-medical-assistant.streamlit.app)
+[![Live App](https://img.shields.io/badge/🚀_Live_App-Streamlit-FF4B4B?logo=streamlit&logoColor=white)](https://medical-rag-assistant-eg.streamlit.app)
 [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/mohamediibrahim234/RAG-Medical-Assistant/blob/main/notebooks/Medical_RAG_Colab.ipynb)
 ![Python](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)
 ![Qdrant](https://img.shields.io/badge/Vector_DB-Qdrant-DC244C)
 ![LLM](https://img.shields.io/badge/LLM-Qwen_(Groq)_→_Gemini-8A2BE2)
 
-### 👉 [Try it live: rag-medical-assistant.streamlit.app](https://rag-medical-assistant.streamlit.app)
+### 👉 [Try it live: medical-rag-assistant-eg.streamlit.app](https://medical-rag-assistant-eg.streamlit.app)
 
 </div>
 
@@ -71,7 +71,7 @@ notebooks/
 ## 🚀 Run it
 
 ### Option A — Use the live app
-👉 **https://rag-medical-assistant.streamlit.app**
+👉 **https://medical-rag-assistant-eg.streamlit.app**
 
 ### Option B — Locally
 ```bash
@@ -90,7 +90,7 @@ Click [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg
 ## ☁️ Deploy on Streamlit Community Cloud
 
 1. Go to **https://share.streamlit.io**, then **Create app**, then pick this repo, branch `main`, file `app.py`.
-2. **App URL**: `rag-medical-assistant` (this is the link the README points to).
+2. **App URL**: `medical-rag-assistant-eg` (this is the link the README points to).
 3. **Advanced settings**: Python **3.12**. Paste your secrets:
    ```toml
    QDRANT_URL = "https://xxxx.cloud.qdrant.io"
