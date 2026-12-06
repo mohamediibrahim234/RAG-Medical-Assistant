@@ -22,22 +22,24 @@ load_dotenv()
 MODEL_NAME = "intfloat/multilingual-e5-base"
 TOP_K = 3
 
-QDRANT_URL = os.environ.get("QDRANT_URL")
-QDRANT_API_KEY = os.environ.get("QDRANT_API_KEY")
-COLLECTION_NAME = os.environ.get("QDRANT_COLLECTION", "medical_chunks")
 
 
 def load_data():
     """Returns (qdrant_client, collection_name). Kept as a 2-tuple (instead
     of the old 3-tuple of chunk_lookup/meta/embeddings) since the vector DB
     now holds everything - see upload_to_vector_db.py."""
-    if not QDRANT_URL:
+    # [FIX] Read env vars at call time, not import time, so secrets added or
+    # changed after the module was first imported (Streamlit Cloud) are used.
+    qdrant_url = os.environ.get("QDRANT_URL", "").strip()
+    qdrant_api_key = os.environ.get("QDRANT_API_KEY", "").strip() or None
+    collection_name = os.environ.get("QDRANT_COLLECTION", "").strip() or "medical_chunks"
+    if not qdrant_url:
         raise RuntimeError(
             "QDRANT_URL is not set. Copy .env.example to .env and fill in "
             "your Qdrant Cloud credentials (see upload_to_vector_db.py)."
         )
-    client = QdrantClient(url=QDRANT_URL, api_key=QDRANT_API_KEY, timeout=15)
-    return client, COLLECTION_NAME
+    client = QdrantClient(url=qdrant_url, api_key=qdrant_api_key, timeout=15)
+    return client, collection_name
 
 
 def search(query: str, model, client, collection_name: str, top_k: int = TOP_K):

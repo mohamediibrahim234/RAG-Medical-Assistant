@@ -31,8 +31,10 @@ st.set_page_config(
 # ---- Bridge Streamlit Cloud secrets -> os.environ (rag_pipeline reads env vars) ----
 try:
     for key, value in st.secrets.items():
-        if isinstance(value, (str, int, float)) and key not in os.environ:
-            os.environ[key] = str(value)
+        # Always take the current secret (if non-empty): secrets edited in the
+        # dashboard must win over stale/empty values from an earlier run.
+        if isinstance(value, (str, int, float)) and str(value).strip():
+            os.environ[key] = str(value).strip()
 except Exception:
     pass  # no secrets.toml locally -> .env is used instead (load_dotenv in rag_pipeline)
 
