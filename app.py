@@ -11,6 +11,7 @@ in the app's Settings -> Secrets - never in the repo (see .env.example).
 
 import html
 import os
+import sys
 from pathlib import Path
 
 import streamlit as st
@@ -210,7 +211,10 @@ if query:
                     ),
                     "sources": [], "emergency": False, "guardrail": "llm_unavailable",
                 }
-                print(f"[app] pipeline error: {e!r}")
+                import traceback
+                print(f"[app] pipeline error: {e!r}", flush=True)
+                traceback.print_exc()
+                sys.stderr.flush()
         render_assistant(result)
 
     st.session_state.messages.append({"role": "assistant", "content": result["answer"], "result": result})
