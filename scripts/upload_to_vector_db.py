@@ -53,9 +53,18 @@ def main():
     )
     client.create_payload_index(COLLECTION_NAME, field_name="topic", field_schema=PayloadSchemaType.KEYWORD)
 
+    seen_texts = set()
+    skipped = [0]
+
     def points():
         for i, m in enumerate(meta):
             chunk = chunk_lookup[m["chunk_id"]]
+            # Skip exact-duplicate chunks (e.g. the same book saved under two
+            # file names) so they can't crowd the top-k with copies.
+            if chunk["text"] in seen_texts:
+                skipped[0] += 1
+                continue
+            seen_texts.add(chunk["text"])
             yield PointStruct(
                 id=m["chunk_id"],
                 vector=embeddings[i].tolist(),
@@ -72,13 +81,14 @@ def main():
         collection_name=COLLECTION_NAME,
         points=points(),
         batch_size=UPLOAD_BATCH_SIZE,
-        parallel=1 if os.name == "nt" else 4,  # multiprocessing upload is flaky on Windows
+        parallel=1,  # generator closure state (dedup) must stay in one process
         max_retries=3,
         wait=True,
     )
 
     count = client.count(collection_name=COLLECTION_NAME).count
-    print(f"\nDone. Collection '{COLLECTION_NAME}' now has {count} points.")
+    print(f"\nDone. Collection '{COLLECTION_NAME}' now has {count} points "
+          f"({skipped[0]} duplicate chunks skipped).")
 
 
 if __name__ == "__main__":
